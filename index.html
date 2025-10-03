@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canadian Tax & Purchase Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Define the custom orange color for Tailwind utility classes */
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-orange': '#f67f17',
+                        'light-orange': '#fff7ed', /* Tailwind orange-50 equivalent */
+                        'med-orange': '#fed7aa', /* Tailwind orange-300 equivalent */
+                    }
+                }
+            }
+        }
+    </style>
+    <style>
+        /* Base font slightly smaller */
+        body {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem; /* Even smaller base font */
+        }
+        /* Custom class for the result layout: using grid for clean separation */
+        .result-layout {
+            display: grid;
+            grid-template-columns: 1fr 2fr; /* Tax breakdown 1/3, Conversion 2/3 */
+            gap: 0.5rem; /* Further reduced gap */
+        }
+        /* Style for the comparison columns - minimal padding/margin */
+        .currency-column {
+            background-color: #ffffff; 
+            border: 1px solid #fed7aa; /* med-orange border */
+            border-radius: 0.375rem; /* Reduced border radius */
+            padding: 0.5rem; /* Further reduced padding */
+            box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.03); /* Lightest shadow */
+        }
+    </style>
+</head>
+<body class="bg-light-orange flex items-center justify-center min-h-screen p-1"> 
+    <div class="w-full max-w-2xl mx-auto bg-white rounded-lg shadow-lg shadow-orange-100 p-3 border border-med-orange">
+        <div class="text-center mb-3">
+            <h1 class="text-xl font-extrabold text-primary-orange mb-0">Canada Tax Calculator</h1>
+            
+            <p class="text-gray-400 text-2xs font-medium mb-1">Created by Husnain</p>
+
+            <p class="text-gray-500 text-xs">Enter your details below for live calculations.</p>
+        </div>
+
+        <div class="space-y-2 md:space-y-0 md:flex md:gap-2 mb-3 p-2 border border-med-orange rounded-md bg-orange-50/70 shadow-inner items-end">
+            
+            <div class="flex-1">
+                <label for="province-select" class="block text-xs font-medium text-primary-orange mb-0.5">Province / Territory</label>
+                <select id="province-select" class="w-full bg-white border border-gray-300 text-gray-900 text-xs rounded-sm focus:ring-1 focus:ring-primary-orange focus:border-primary-orange block p-1.5 transition duration-150 ease-in-out">
+                    <option value="NONE" selected>Select Province</option>
+                    <option value="AB">Alberta</option>
+                    <option value="BC">British Columbia</option>
+                    <option value="MB">Manitoba</option>
+                    <option value="NB">New Brunswick</option>
+                    <option value="NL">Newfoundland and Labrador</option>
+                    <option value="NS">Nova Scotia</option>
+                    <option value="ON" >Ontario</option>
+                    <option value="PE">Prince Edward Island</option>
+                    <option value="QC">Quebec</option>
+                    <option value="SK">Saskatchewan</option>
+                    <option value="NT">Northwest Territories</option>
+                    <option value="NU">Nunavut</option>
+                    <option value="YT">Yukon</option>
+                </select>
+            </div>
+
+            <div class="flex-1">
+                <label for="card-balance-usd" class="block text-xs font-medium text-primary-orange mb-0.5">Card Balance (USD) 🇺🇸</label>
+                <input type="number" id="card-balance-usd" placeholder="USD" min="0" step="0.01" class="w-full bg-white border border-gray-300 text-gray-900 text-xs rounded-sm focus:ring-1 focus:ring-primary-orange focus:border-primary-orange block p-1.5 transition duration-150 ease-in-out">
+            </div>
+
+            <div class="flex-1">
+                <label for="product-price" class="block text-xs font-medium text-primary-orange mb-0.5">Product Price (CAD) 🇨🇦</label>
+                <input type="number" id="product-price" placeholder="CAD" min="0" step="0.01" class="w-full bg-white border border-gray-300 text-gray-900 text-xs rounded-sm focus:ring-1 focus:ring-primary-orange focus:border-primary-orange block p-1.5 transition duration-150 ease-in-out" >
+            </div>
+            
+        </div>
+
+        <div id="exchange-rate-status" class="text-center text-2xs font-medium mb-2">
+            <span class="text-gray-500">Loading exchange rate...</span>
+        </div>
+
+        <div id="tax-result" class="mt-3">
+        </div>
+    </div>
+
+    <script>
+        const taxData = {
+            'NONE': { name: 'No Province Selected', gst: 0, pst: 0, hst: 0, total: 0 }, 
+            'AB': { name: 'Alberta', gst: 5, pst: 0, hst: 0, total: 5 },
+            'BC': { name: 'British Columbia', gst: 5, pst: 7, hst: 0, total: 12 },
+            'MB': { name: 'Manitoba', gst: 5, pst: 7, hst: 0, total: 12 },
+            'NB': { name: 'New Brunswick', gst: 0, pst: 0, hst: 15, total: 15 },
+            'NL': { name: 'Newfoundland and Labrador', gst: 0, pst: 0, hst: 15, total: 15 },
+            'NS': { name: 'Nova Scotia', gst: 0, pst: 0, hst: 15, total: 15 },
+            'ON': { name: 'Ontario', gst: 0, pst: 0, hst: 13, total: 13 },
+            'PE': { name: 'Prince Edward Island', gst: 0, pst: 0, hst: 15, total: 15 },
+            'QC': { name: 'Quebec', gst: 5, pst: 9.975, hst: 0, total: 14.975 },
+            'SK': { name: 'Saskatchewan', gst: 5, pst: 6, hst: 0, total: 11 },
+            'NT': { name: 'Northwest Territories', gst: 5, pst: 0, hst: 0, total: 5 },
+            'NU': { name: 'Nunavut', gst: 5, pst: 0, hst: 0, total: 5 },
+            'YT': { name: 'Yukon', gst: 5, pst: 0, hst: 0, total: 5 }
+        };
+
+        let CAD_TO_USD_RATE = 0.73;
+        let USD_TO_CAD_RATE = 1 / CAD_TO_USD_RATE;
+        
+        const provinceSelect = document.getElementById('province-select');
+        const productPriceInput = document.getElementById('product-price');
+        const cardBalanceUSDInput = document.getElementById('card-balance-usd');
+        const taxResultDiv = document.getElementById('tax-result');
+        const exchangeRateStatus = document.getElementById('exchange-rate-status');
+
+
+        const fetchExchangeRate = async () => {
+            const API_URL = 'https://api.exchangerate-api.com/v4/latest/CAD'; 
+
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('API request failed');
+                const data = await response.json();
+                
+                const liveRate = data.rates.USD; 
+                if (liveRate) {
+                    CAD_TO_USD_RATE = liveRate;
+                    USD_TO_CAD_RATE = 1 / liveRate;
+                    
+                    const timestamp = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                    // Use a standard green for success as requested
+                    exchangeRateStatus.innerHTML = `<span class="text-green-600 font-extrabold text-2xs">Live Rate: 1 CAD = ${CAD_TO_USD_RATE.toFixed(4)} USD</span> (Fetched ${timestamp})`;
+                } else {
+                    throw new Error('USD rate not found');
+                }
+            } catch (error) {
+                console.error("Error fetching live exchange rate, using fallback:", error);
+                // Standard red for error
+                exchangeRateStatus.innerHTML = `<span class="text-red-600 font-bold text-2xs">⚠️ Fallback Rate: 1 CAD = ${CAD_TO_USD_RATE.toFixed(4)} USD</span> (Could not fetch live rate)`;
+            }
+            
+            calculateAndRender();
+        };
+
+
+        const calculateAndRender = () => {
+            const selectedProvinceCode = provinceSelect.value;
+            
+            const productPrice = parseFloat(productPriceInput.value) || 0;
+            const cardBalanceUSD = parseFloat(cardBalanceUSDInput.value) || 0;
+            
+            let provinceInfo = taxData[selectedProvinceCode];
+            if (!provinceInfo) {
+                provinceInfo = taxData['NONE'];
+            }
+
+            // Calculations (same as before)
+            const fixedBudgetCAD = cardBalanceUSD * USD_TO_CAD_RATE;
+            const totalTaxRate = provinceInfo.total / 100;
+            const taxAmountCAD = productPrice * totalTaxRate;
+            const finalSumCAD = productPrice + taxAmountCAD;
+            const remainingBalanceCAD = fixedBudgetCAD - finalSumCAD;
+            
+            let taxOnRemainingCAD = 0;
+            let additionalProductPurchaseCAD = 0;
+            let taxOnRemainingDisplayCAD = '0.00 CAD';
+            let additionalProductDisplayCAD = '0.00 CAD';
+            
+            let remainingBalanceUSD = remainingBalanceCAD * CAD_TO_USD_RATE;
+            let taxOnRemainingDisplayUSD = '0.00 USD';
+            let additionalProductDisplayUSD = '0.00 USD';
+
+            let budgetSummaryMessage = `Your $${cardBalanceUSD.toFixed(2)} USD converts into ${fixedBudgetCAD.toFixed(2)} CAD (using current rate).`;
+
+            if (remainingBalanceCAD > 0) {
+                additionalProductPurchaseCAD = remainingBalanceCAD / (1 + totalTaxRate);
+                taxOnRemainingCAD = remainingBalanceCAD - additionalProductPurchaseCAD;
+                
+                taxOnRemainingDisplayCAD = `${taxOnRemainingCAD.toFixed(2)} CAD`;
+                additionalProductDisplayCAD = `${additionalProductPurchaseCAD.toFixed(2)} CAD`;
+                
+                taxOnRemainingDisplayUSD = `${(taxOnRemainingCAD * CAD_TO_USD_RATE).toFixed(2)} USD`;
+                additionalProductDisplayUSD = `${(additionalProductPurchaseCAD * CAD_TO_USD_RATE).toFixed(2)} USD`;
+
+            } else if (remainingBalanceCAD < 0) {
+                budgetSummaryMessage = `Your $${cardBalanceUSD.toFixed(2)} USD converts into ${fixedBudgetCAD.toFixed(2)} CAD.`;
+            }
+
+            const productPriceUSD = productPrice * CAD_TO_USD_RATE;
+            const taxAmountUSD = taxAmountCAD * CAD_TO_USD_RATE;
+            const finalSumUSD = finalSumCAD * CAD_TO_USD_RATE;
+            
+            // --- HTML Rendering ---
+
+            let resultHTML = `
+                <div class="result-layout mb-2">
+                    <div class="bg-white p-2 rounded-md shadow-sm border border-gray-100">
+                        <h3 class="text-xs font-bold text-primary-orange mb-1 text-center border-b pb-0.5">${provinceInfo.name} Tax Breakdown</h3>
+                        
+                        <div class="space-y-1">
+                            ${(provinceInfo.hst > 0) 
+                                ? `<div class="flex justify-between items-center p-1 bg-orange-50 rounded-sm">
+                                        <span class="font-medium text-gray-700 text-xs">HST</span>
+                                        <span class="font-bold text-sm text-primary-orange">${provinceInfo.hst}%</span>
+                                    </div>`
+                                : `<div class="flex justify-between items-center p-1 bg-orange-50 rounded-sm">
+                                        <span class="font-medium text-gray-700 text-xs">GST</span>
+                                        <span class="font-bold text-sm text-primary-orange">${provinceInfo.gst}%</span>
+                                    </div>
+                                    <div class="flex justify-between items-center p-1 bg-orange-50 rounded-sm">
+                                        <span class="font-medium text-gray-700 text-xs">PST</span>
+                                        <span class="font-bold text-sm text-primary-orange">${provinceInfo.pst}%</span>
+                                    </div>`
+                            }
+                            <div class="flex justify-between items-center p-1.5 bg-med-orange rounded-md border-l-3 border-primary-orange mt-1">
+                                <span class="text-xs font-extrabold text-gray-800">Total Tax Rate</span>
+                                <span class="text-lg font-extrabold text-primary-orange">${provinceInfo.total}%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-2 rounded-md shadow-sm border border-gray-100">
+                        <h3 class="text-xs font-bold text-primary-orange mb-1 text-center border-b pb-0.5">Product Price After Tax</h3>
+                        
+                        <div class="flex gap-1.5">
+                            <div class="currency-column flex-1 bg-orange-50/70 border-med-orange">
+                                <h4 class="text-2xs font-extrabold text-primary-orange mb-1 text-center">CAD 🇨🇦</h4>
+                                <div class="space-y-0.5">
+                                    <div class="flex justify-between items-center border-b pb-0.5">
+                                        <span class="text-2xs text-gray-700">Price:</span>
+                                        <span class="font-semibold text-gray-900 text-xs">${productPrice.toFixed(2)} CAD</span>
+                                    </div>
+                                    <div class="flex justify-between items-center border-b pb-0.5">
+                                        <span class="text-2xs text-gray-700">Tax:</span>
+                                        <span class="font-semibold text-primary-orange text-xs">${taxAmountCAD.toFixed(2)} CAD</span>
+                                    </div>
+                                    <div class="flex justify-between items-center pt-0.5 border-t font-bold bg-med-orange/50 p-1 rounded-sm">
+                                        <span class="text-2xs text-gray-800">FINAL SUM:</span>
+                                        <span class="text-sm font-extrabold text-primary-orange">${finalSumCAD.toFixed(2)} CAD</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="currency-column flex-1 bg-gray-50/70 border-gray-300">
+                                <h4 class="text-2xs font-extrabold text-gray-700 mb-1 text-center">USD 🇺🇸</h4>
+                                <div class="space-y-0.5">
+                                    <div class="flex justify-between items-center border-b pb-0.5">
+                                        <span class="text-2xs text-gray-700">Price:</span>
+                                        <span class="font-semibold text-gray-900 text-xs">${productPriceUSD.toFixed(2)} USD</span>
+                                    </div>
+                                    <div class="flex justify-between items-center border-b pb-0.5">
+                                        <span class="text-2xs text-gray-700">Tax:</span>
+                                        <span class="font-semibold text-primary-orange text-xs">${taxAmountUSD.toFixed(2)} USD</span>
+                                    </div>
+                                    <div class="flex justify-between items-center pt-0.5 border-t font-bold bg-gray-200/50 p-1 rounded-sm">
+                                        <span class="text-2xs text-gray-800">FINAL SUM:</span>
+                                        <span class="text-sm font-extrabold text-gray-700">${finalSumUSD.toFixed(2)} USD</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-2 rounded-md shadow-sm border border-gray-100">
+                    <h3 class="text-xs font-bold text-primary-orange mb-1 text-center border-b pb-0.5">Remaining Balance & Max Purchase</h3>
+                    <p class="text-2xs text-gray-500 mb-1.5 text-center">${budgetSummaryMessage}</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                        <div class="p-1.5 rounded-sm bg-orange-50 border border-med-orange shadow-xs">
+                            <h4 class="text-2xs font-extrabold text-primary-orange mb-1 text-center">Remaining Balance in CAD 🇨🇦</h4>
+                            <div class="space-y-0.5">
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm">
+                                    <span class="font-medium text-gray-600 text-2xs">Balance Left:</span>
+                                    <span class="font-extrabold text-xs ${remainingBalanceCAD >= 0 ? 'text-green-600' : 'text-red-700'}">${remainingBalanceCAD.toFixed(2)} CAD</span>
+                                </div>
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm">
+                                    <span class="font-medium text-gray-600 text-2xs">Tax on Left:</span>
+                                    <span class="font-extrabold text-xs text-primary-orange">${taxOnRemainingDisplayCAD}</span>
+                                </div>
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm border-l-4 border-primary-orange">
+                                    <span class="font-medium text-gray-600 text-2xs">Max Add Product Should be:</span>
+                                    <span class="font-extrabold text-xs text-primary-orange">${additionalProductDisplayCAD}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-1.5 rounded-sm bg-gray-50 border border-gray-300 shadow-xs">
+                            <h4 class="text-2xs font-extrabold text-gray-700 mb-1 text-center">Remaining Balance in USD 🇺🇸</h4>
+                            <div class="space-y-0.5">
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm">
+                                    <span class="font-medium text-gray-600 text-2xs">Balance Left:</span>
+                                    <span class="font-extrabold text-xs ${remainingBalanceUSD >= 0 ? 'text-green-600' : 'text-red-700'}">${remainingBalanceUSD.toFixed(2)} USD</span>
+                                </div>
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm">
+                                    <span class="font-medium text-gray-600 text-2xs">Tax on Left:</span>
+                                    <span class="font-extrabold text-xs text-primary-orange">${taxOnRemainingDisplayUSD}</span>
+                                </div>
+                                <div class="flex justify-between items-center p-0.5 bg-white rounded-sm border-l-4 border-gray-500">
+                                    <span class="font-medium text-gray-600 text-2xs">Max Add Product Should be:</span>
+                                    <span class="font-extrabold text-xs text-primary-orange">${additionalProductDisplayUSD}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${remainingBalanceCAD < 0 ? '<p class="text-2xs text-red-500 mt-1.5 text-center font-extrabold p-0.5 bg-red-50 rounded-sm">⚠️ Warning: Purchase exceeds your USD card balance!</p>' : ''}
+                </div>
+            `;
+
+            taxResultDiv.innerHTML = resultHTML;
+        };
+
+        // Event Listeners (Unchanged)
+        provinceSelect.addEventListener('change', calculateAndRender);
+        productPriceInput.addEventListener('input', calculateAndRender);
+        cardBalanceUSDInput.addEventListener('input', calculateAndRender);
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchExchangeRate();
+            calculateAndRender();
+        });
+    </script>
+</body>
+</html>
